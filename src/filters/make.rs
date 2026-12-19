@@ -37,10 +37,7 @@ fn is_noise(line: &str) -> bool {
     // パス付き呼び出し（/usr/bin/gcc ...）にも対応するため basename で判定。
     let first = t.split_whitespace().next().unwrap_or("");
     let base = first.rsplit('/').next().unwrap_or(first);
-    if TOOLS.contains(&base) && !t.contains("error") && !t.contains("warning") {
-        return true;
-    }
-    false
+    TOOLS.contains(&base) && !t.contains("error") && !t.contains("warning")
 }
 
 pub fn run(input: &FilterInput) -> Result<FilterOutput> {
