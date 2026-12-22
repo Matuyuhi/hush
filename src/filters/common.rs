@@ -163,8 +163,6 @@ pub fn combine_outputs(stdout: String, stderr: String) -> String {
     }
 }
 
-/// ANSI エスケープシーケンス（色など）を除去する。色コードはトークンの純粋ノイズ。
-/// CSI (`ESC [ ... 終端 0x40-0x7E`) と OSC (`ESC ] ... BEL`/`ESC \`) を落とす。
 /// ファイル単位の増減サマリを `files` に畳むヘルパー（diff系フィルタ共通）。
 pub fn flush_diff_file(
     files: &mut Vec<String>,
@@ -179,6 +177,8 @@ pub fn flush_diff_file(
     *del = 0;
 }
 
+/// ANSI エスケープシーケンス（色など）を除去する。色コードはトークンの純粋ノイズ。
+/// CSI (`ESC [ ... 終端 0x40-0x7E`) と OSC (`ESC ] ... BEL`/`ESC \`) を落とす。
 pub fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
