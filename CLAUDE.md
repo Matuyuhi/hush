@@ -127,7 +127,6 @@ the `Matuyuhi/homebrew-tools` tap. Third-party Actions are limited to official
 - Check what another bot reports (a review, a subagent) against the code before acting on it. When
   it is wrong, answer with the evidence instead of following it.
 - Outside tests, give a number that has a meaning a name.
-- When CI fails, read the log, fix the cause and push again.
 - Check a bug that is hard to reproduce, or a change to the gate or a release, as much as it needs.
 
 ## Note: this repo runs hush on itself
