@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        # macOS は sandbox_init、Linux は seccomp の経路を両方検証する。
+        # -latest は突然変わって壊れるので固定し、release.yml のビルドと同じランナーに揃える。
+        os: [ubuntu-24.04, macos-26]
     steps:
       # Action は供給網を増やさないよう公式の checkout / cache のみ。
       # 改竄対策で commit SHA 固定（コメントにバージョン）。Rust はランナー同梱の rustup。
