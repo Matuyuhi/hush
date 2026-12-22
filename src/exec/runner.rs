@@ -77,7 +77,7 @@ mod tests {
         let argv = vec![
             "sh".to_string(),
             "-c".to_string(),
-            "echo -n error_msg >&2".to_string(),
+            "printf error_msg >&2".to_string(),
         ];
         let result = run(&argv).unwrap();
         assert_eq!(result.stdout, b"");
