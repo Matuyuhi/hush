@@ -5,10 +5,11 @@
 //! `--days N --dry-run`: 削除せず、削除対象の一覧と合計サイズだけを表示する。
 
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::sandbox;
 use crate::store::Store;
 use crate::ui::{self, Row};
@@ -69,17 +70,39 @@ fn classify(read: fs::ReadDir, days: Option<u64>, now: SystemTime) -> Result<Sca
     })
 }
 
-/// 古いアーティファクト（原文＋メタ）を削除し、削除件数を返す。
-fn remove_old(dir: &Path, old: &[OldArtifact]) -> u64 {
-    let mut removed = 0u64;
+/// 古いアーティファクトの削除結果。
+struct Removal {
+    removed: u64,
+    /// 消せなかったアーティファクト（id と理由）。
+    failed: Vec<(String, io::Error)>,
+}
+
+/// 古いアーティファクト（原文＋メタ）を削除する。1 件失敗しても残りは続け、失敗は
+/// まとめて返す。途中で止めると、消せない 1 件が以降の掃除を毎回妨げるため。
+fn remove_old(dir: &Path, old: &[OldArtifact]) -> Removal {
+    let mut result = Removal {
+        removed: 0,
+        failed: Vec::new(),
+    };
     for a in old {
-        let obj = dir.join(&a.id);
-        let meta_path = dir.join(format!("{}.json", a.id));
-        let _ = fs::remove_file(&obj);
-        let _ = fs::remove_file(&meta_path);
-        removed += 1;
+        // メタを先に消す。gc は原文だけを走査するので、先に原文を消してメタの削除に
+        // 失敗すると、そのメタは次回以降の gc でも拾われない。
+        let outcome = remove_if_exists(&dir.join(format!("{}.json", a.id)))
+            .and_then(|()| remove_if_exists(&dir.join(&a.id)));
+        match outcome {
+            Ok(()) => result.removed += 1,
+            Err(e) => result.failed.push((a.id.clone(), e)),
+        }
     }
-    removed
+    result
+}
+
+/// ファイルを削除する。既に無ければ目的は達しているので成功扱い。
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 pub fn run(days: Option<u64>, dry_run: bool) -> Result<i32> {
@@ -106,6 +129,7 @@ pub fn run(days: Option<u64>, dry_run: bool) -> Result<i32> {
 
     let scan = classify(read, days, now)?;
 
+    let mut failed = 0;
     let mut rows = vec![Row::Center("hush gc".to_string()), Row::Rule];
     match days {
         None => {
@@ -141,15 +165,25 @@ pub fn run(days: Option<u64>, dry_run: bool) -> Result<i32> {
             }
         }
         Some(d) => {
-            let removed = remove_old(dir, &scan.old);
+            let result = remove_old(dir, &scan.old);
             rows.push(Row::Line(format!(
-                "  removed {removed} artifact(s) older than {d} day(s)"
+                "  removed {} artifact(s) older than {d} day(s)",
+                result.removed
             )));
+            for (id, e) in &result.failed {
+                rows.push(Row::Line(format!("  failed to remove {id}: {e}")));
+            }
+            failed = result.failed.len();
         }
     }
 
     println!();
     ui::render(&rows);
+    if failed > 0 {
+        return Err(Error::Store(format!(
+            "could not remove {failed} artifact(s)"
+        )));
+    }
     Ok(0)
 }
 
@@ -220,9 +254,35 @@ mod tests {
             age_days: 100,
         }];
 
-        let removed = remove_old(dir.path(), &old);
-        assert_eq!(removed, 1);
+        let result = remove_old(dir.path(), &old);
+        assert_eq!(result.removed, 1);
+        assert!(result.failed.is_empty());
         assert!(!dir.path().join("aaaaaaaaaaaa").exists());
         assert!(!dir.path().join("aaaaaaaaaaaa.json").exists());
+    }
+
+    #[test]
+    fn remove_old_continues_after_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        write_artifact(dir.path(), "aaaaaaaaaaaa", b"hello");
+        write_artifact(dir.path(), "bbbbbbbbbbbb", b"world!!");
+        // メタの位置をディレクトリにして remove_file を失敗させる。
+        let blocked = dir.path().join("aaaaaaaaaaaa.json");
+        fs::remove_file(&blocked).unwrap();
+        fs::create_dir(&blocked).unwrap();
+        let old = ["aaaaaaaaaaaa", "bbbbbbbbbbbb"].map(|id| OldArtifact {
+            id: id.to_string(),
+            size: 5,
+            age_days: 100,
+        });
+
+        let result = remove_old(dir.path(), &old);
+        assert_eq!(result.removed, 1);
+        assert_eq!(result.failed.len(), 1);
+        assert_eq!(result.failed[0].0, "aaaaaaaaaaaa");
+        // 失敗した側の原文は残り、次回の gc で再び対象になる。
+        assert!(dir.path().join("aaaaaaaaaaaa").exists());
+        assert!(!dir.path().join("bbbbbbbbbbbb").exists());
+        assert!(!dir.path().join("bbbbbbbbbbbb.json").exists());
     }
 }
