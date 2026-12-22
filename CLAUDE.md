@@ -112,6 +112,23 @@ the `Matuyuhi/homebrew-tools` tap. Third-party Actions are limited to official
   with the `Co-Authored-By` trailer.
 - Land changes via PRs; `main` requires them (branch ruleset, incl. Copilot review).
 
+## Working with Claude
+
+- Write reports to the owner in Japanese. A pull request has a Japanese title and a short
+  description in plain English.
+- Run the tests for what you changed once, and the full checks once before the push. Leave to CI
+  what cannot run locally. Do not rerun what passed unless the code changed since.
+- Do not benchmark or compare old and new unless asked. For a speed or size change, set one target
+  number first, then measure once before and once after.
+- When a number can judge an improvement (speed, size, memory), do not ask which ones to make: make
+  them all, one draft pull request per topic. Ask first about design and behavior.
+- Do what was asked. List other things you notice at the end, with the work you suggest next, and
+  leave them alone.
+- Check what another bot reports (a review, a subagent) against the code before acting on it. When
+  it is wrong, answer with the evidence instead of following it.
+- Outside tests, give a number that has a meaning a name.
+- Check a bug that is hard to reproduce, or a change to the gate or a release, as much as it needs.
+
 ## Note: this repo runs hush on itself
 
 `hush install` is set up here (a PostToolUse hook in the gitignored `.claude/`), so plain
